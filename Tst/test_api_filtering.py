@@ -78,7 +78,7 @@ def test_raise_api_invalid_filters_and_unknown_type():
     cases = [
         {"filters": [{"field_name": "name", "filter_type": "unknown", "value": "Мука"}]},
         {"filters": [{"field_name": "__dict__", "value": "Мука"}]},
-        {"filters": [{"field_name": "name", "value": 1}]},
+        {"filters": [{"field_name": "name", "value": []}]},
         {"filters": [{"field_name": "name", "value": ""}]},
         {"filters": "name"}, {"recursive": "yes"}, {"extra": 1},
         {"date_from": "2026-12-01T00:00:00Z", "date_to": "2026-11-01T00:00:00Z"},
@@ -157,3 +157,57 @@ def test_raise_api_transaction_without_required_fields():
         # Проверки
         assert response.status_code == 400
     assert convert_factory().serialize(storage.data) == before
+
+
+def test_success_api_dynamic_fields_nested_type_and_path():
+    """API принимает новые публичные свойства, вложенный путь и ограничение модели в DTO."""
+    # Подготовка
+    storage.load()
+    unit = next(item for item in storage.ranges if item.coefficient == 1000)
+    recipe = storage.recipes[0]
+    ingredient = recipe.rows[0].nomenclature
+    group = storage.nomenclatures[0].group
+
+    with app.test_client() as client:
+        # Действие
+        numeric = client.post("/api/filter/range_model", json={
+            "filters": [{"field_name": "coefficient", "filter_type": "GREATER_EQUALS", "value": 1000}],
+            "recursive": False,
+        })
+        nested = client.post("/api/filter/nomenclature_model", json={
+            "filters": [{"field_name": "id", "value": group.id, "model_type": "group_model"}],
+        })
+        path = client.post("/api/filter/recipe_model", json={
+            "filters": [{"field_name": "rows.nomenclature.id", "value": ingredient.id}], "recursive": False,
+        })
+        optional = client.post("/api/filter/group_model", json={
+            "filters": [{"field_name": "parent", "value": None}], "recursive": False,
+        })
+
+        # Проверки
+        assert numeric.status_code == 200
+        assert unit.id in [item["id"] for item in numeric.json()]
+        assert nested.status_code == 200
+        assert storage.nomenclatures[0].id in [item["id"] for item in nested.json()]
+        assert path.status_code == 200
+        assert recipe.id in [item["id"] for item in path.json()]
+        assert optional.status_code == 200
+        assert len(optional.json()) == len(storage.groups)
+
+
+def test_success_api_filters_dates_with_common_prototype():
+    """Даты можно сравнивать как обычное публичное поле, без логики периода в прототипе."""
+    # Подготовка
+    storage.load()
+    transaction = storage.transactions[0]
+
+    with app.test_client() as client:
+        # Действие
+        response = client.post("/api/filter/transaction_model", json={
+            "filters": [{"field_name": "period", "filter_type": "LESS_EQUALS", "value": transaction.period.isoformat()}],
+            "recursive": False,
+        })
+
+        # Проверки
+        assert response.status_code == 200
+        assert transaction.id in [item["id"] for item in response.json()]

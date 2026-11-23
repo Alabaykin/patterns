@@ -1,7 +1,8 @@
 import pytest
 
 from Src.Core.exception import arguments_exception
-from Src.Dtos.filter_dto import filter_dto, filter_item_dto
+from Src.Dtos.filter_dto import filter_dto
+from Src.Dtos.filter_item_dto import filter_item_dto
 from Src.Dtos.filter_type_enum import filter_type_enum
 from Src.Logics.prototype import prototype
 from Src.Models.group_model import group_model
@@ -11,6 +12,7 @@ from Src.Models.range_model import range_model
 from Src.Models.nomenclature_model import nomenclature_model
 from Src.Models.recipe_model import recipe_model
 from Src.Models.recipe_row_model import recipe_row_model
+from Src.Core.abstract_entity import abstract_entity
 
 
 def test_contains_data_prototype():
@@ -201,8 +203,8 @@ def test_raise_filter_dto_invalid_request():
     cases = [
         [], {"unknown": 1}, {"filters": None}, {"recursive": "false"},
         {"filters": [None]}, {"filters": [{"field_name": "name"}]},
-        {"filters": [{"field_name": "value", "value": "10"}]},
-        {"filters": [{"field_name": "name", "value": 10}]},
+        {"filters": [{"field_name": "_value", "value": "10"}]},
+        {"filters": [{"field_name": "name", "value": []}]},
         {"filters": [{"field_name": "name", "value": ""}]},
         {"filters": [{"field_name": "name", "filter_type": "eq", "value": "Мука"}]},
         {"filters": [{"field_name": "name", "value": "Мука", "extra": 1}]},
@@ -213,3 +215,71 @@ def test_raise_filter_dto_invalid_request():
         # Действие и проверки
         with pytest.raises(arguments_exception):
             prototype([]).clone(filter_dto.from_dict(body))
+
+
+def test_success_prototype_new_properties_without_reference_contract():
+    """Новые свойства и вложенные модели находятся рефлексией без изменений прототипа."""
+    # Подготовка
+    class supplier_model(abstract_entity):
+        def __init__(self, owner, rating):
+            self.name = "Поставщик"
+            self._owner = owner
+            self._rating = rating
+
+        @property
+        def owner(self):
+            return self._owner
+
+        @property
+        def rating(self):
+            return self._rating
+
+        def get_references(self):
+            raise AssertionError("Прототип не должен требовать описания связей в модели")
+
+    owner = group_model("Владелец")
+    source = supplier_model(owner, 5)
+    pr = prototype([source])
+
+    # Действие
+    numeric = pr.clone(filter_dto([filter_item_dto("rating", "GREATER_EQUALS", 5)]))
+    nested = pr.clone(filter_dto([filter_item_dto("owner.name", "EQUALS", owner.name)], recursive=False))
+    by_type = pr.clone(filter_dto([filter_item_dto("name", "EQUALS", owner.name, "group_model")]))
+    missing = pr.clone(filter_dto([filter_item_dto("name", "EQUALS", owner.name, "range_model")]))
+    method = pr.clone(filter_dto([filter_item_dto("get_references", "LIKE", "anything")]))
+
+    # Проверки
+    assert numeric.data == [source]
+    assert nested.data == [source]
+    assert by_type.data == [source]
+    assert missing.data == []
+    assert method.data == []
+
+
+def test_success_prototype_numeric_operators_and_optional_properties():
+    """Числовые свойства сравниваются как числа, отсутствующее свойство не даёт совпадения."""
+    # Подготовка
+    pr = prototype([range_model("Единица", 1000)])
+    root = group_model("Корень")
+    conditions = [
+        ("EQUALS", "1000", True), ("LESS_THAN", 1001, True),
+        ("LESS_EQUALS", 1000, True), ("GREATER_THAN", 1000, False),
+        ("GREATER_EQUALS", 1000, True),
+    ]
+    for operation, value, matches in conditions:
+        # Действие и проверки
+        result = pr.clone(filter_dto([filter_item_dto("coefficient", operation, value)], recursive=False))
+        assert bool(result.data) is matches
+    assert prototype([root]).clone(filter_dto([filter_item_dto("parent", value=None)], recursive=False)).data == [root]
+    assert pr.clone(filter_dto([filter_item_dto("unknown_property", value="x")])).data == []
+
+
+def test_raise_prototype_private_paths():
+    """Приватный шаг запрещён на любом уровне пути, включая специальные атрибуты Python."""
+    # Подготовка
+    paths = ["__dict__", "parent._name", "parent.__class__.name", "parent..name"]
+
+    for path in paths:
+        # Действие и проверки
+        with pytest.raises(arguments_exception):
+            filter_item_dto(path, value="x")

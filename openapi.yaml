@@ -15,6 +15,8 @@ paths:
       description: >-
         Все условия объединяются по И. Каждое ищется в самой модели и, при recursive=true,
         в её вложенных ссылках: базовых единицах, родительских группах, строках рецептов.
+        Поле определяется рефлексией публичных свойств; допустимы пути через точку.
+        model_type в условии ограничивает тип модели, у которой читается поле.
         Возвращаются исходные корневые модели без повторов. EQUALS и LIKE учитывают регистр;
         LIKE означает буквальное вхождение строки без шаблонов SQL.
         Пустой список условий выбирает все записи. Период разрешён только для ОСВ.
@@ -39,7 +41,8 @@ paths:
       operationId: controller.turnover
       summary: Получить количественную оборотно-сальдовую ведомость
       description: >-
-        Прототип фильтрует транзакции и их ссылки по общему DTO. Каждая строка соответствует
+        Сервис ОСВ отбирает транзакции общим прототипом отдельно для начального остатка
+        и движений периода, затем формирует строки DTO. Каждая строка соответствует
         складу, номенклатуре и единице измерения; разные единицы не суммируются.
         Операции до date_from формируют начальный остаток, положительные операции периода —
         приход, отрицательные — положительную величину расхода. Конечный остаток равен
@@ -368,14 +371,23 @@ components:
       properties:
         field_name:
           type: string
-          enum: [name, id]
+          pattern: '^[^\W\d_]\w*(\.[^\W\d_]\w*)*$'
+          description: Публичное свойство или путь через точку, например coefficient или rows.nomenclature.name.
+        model_type:
+          type: string
+          description: Необязательный тип узла поиска, например group_model или полная метка класса.
         filter_type:
           type: string
-          enum: [EQUALS, LIKE]
+          enum: [EQUALS, LIKE, LESS_THAN, LESS_EQUALS, GREATER_THAN, GREATER_EQUALS]
           default: EQUALS
         value:
-          type: string
-          minLength: 1
+          description: Значение сравнения; числа сравниваются как числа, даты задаются строкой ISO.
+          oneOf:
+            - type: string
+              minLength: 1
+              nullable: true
+            - type: number
+            - type: boolean
     TurnoverRow:
       type: object
       required: [nomenclature, storage, range, opening_balance, receipt, expense, closing_balance]

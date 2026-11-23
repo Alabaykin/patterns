@@ -15,4 +15,8 @@ class turnover_row_dto:
     opening_balance: float = 0.0
     receipt: float = 0.0
     expense: float = 0.0
-    closing_balance: float = 0.0
+
+    @property
+    def closing_balance(self) -> float:
+        """Конечный остаток всегда соответствует текущим колонкам строки."""
+        return self.opening_balance + self.receipt - self.expense

@@ -9,7 +9,7 @@ from Src.Logics.reference_index import reference_index
 from Src.Logics.storage_manager import storage_manager
 from Src.Dtos.filter_dto import filter_dto
 from Src.Logics.prototype import prototype
-from Src.Logics.turnover_prototype import turnover_prototype
+from Src.Logics.turnover_service import turnover_service
 
 
 class entity_service:
@@ -74,7 +74,7 @@ class entity_service:
     def turnover(self, filter: filter_dto) -> list:
         """Получить количественную ОСВ с фильтрацией по транзакциям и их ссылкам."""
         with self.__storage.lock:
-            return turnover_prototype(self.__storage.transactions).clone(filter).data
+            return turnover_service(self.__storage).build(filter)
 
     def get(self, entity_type: str, identifier: str) -> abstract_entity:
         """Получить сущность строго по коду и проверить принадлежность выбранному типу."""

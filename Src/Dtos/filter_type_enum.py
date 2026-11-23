@@ -6,3 +6,7 @@ class filter_type_enum(Enum):
 
     EQUALS = "EQUALS"
     LIKE = "LIKE"
+    LESS_THAN = "LESS_THAN"
+    LESS_EQUALS = "LESS_EQUALS"
+    GREATER_THAN = "GREATER_THAN"
+    GREATER_EQUALS = "GREATER_EQUALS"

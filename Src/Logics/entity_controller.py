@@ -5,6 +5,7 @@ from Src.Core.exception import arguments_exception
 from Src.Logics.convert_factory import convert_factory
 from Src.Logics.entity_service import entity_service
 from Src.Dtos.filter_dto import filter_dto
+from Src.Logics.deserialize_factory import deserialize_factory
 
 
 class entity_controller:
@@ -32,12 +33,14 @@ class entity_controller:
 
     def filter_entities(self, entity_type: str, body: dict):
         """Преобразовать DTO фильтра и вернуть подходящие доменные модели."""
-        result = self.__service.filter_entities(entity_type, filter_dto.from_dict(body))
+        filter = deserialize_factory().deserialize_as(filter_dto, body)
+        result = self.__service.filter_entities(entity_type, filter)
         return jsonify(self.__serializer.serialize(result))
 
     def turnover(self, body: dict):
         """Вернуть строки количественной ОСВ в JSON."""
-        result = self.__service.turnover(filter_dto.from_dict(body))
+        filter = deserialize_factory().deserialize_as(filter_dto, body)
+        result = self.__service.turnover(filter)
         return jsonify(self.__serializer.serialize(result))
 
     def get_entity(self, entity_type: str, entity_id: str):
