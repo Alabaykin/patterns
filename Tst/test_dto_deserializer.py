@@ -70,3 +70,65 @@ def test_success_deserialize_turnover_row_and_check_calculated_balance():
     data["closing_balance"] = 100
     with pytest.raises(arguments_exception):
         factory.deserialize_as(turnover_row_dto, data)
+
+
+def test_raise_filter_properties_preserve_previous_values():
+    """Ошибочное изменение условия и периода не повреждает DTO."""
+    # Подготовка
+    condition = filter_item_dto("name", value="Мука")
+    filter = filter_dto([condition], date_from="2026-11-01", date_to="2026-11-30")
+    date_from = filter.date_from
+    date_to = filter.date_to
+    cases = [(condition, "field_name", "_private"), (condition, "value", []),
+             (condition, "model_type", 10), (filter, "recursive", "false"),
+             (filter, "date_from", "2026-12-01"), (filter, "date_to", "2026-10-31")]
+
+    # Действие и проверки
+    for source, name, value in cases:
+        with pytest.raises(arguments_exception):
+            setattr(source, name, value)
+    assert condition.field_name == "name"
+    assert condition.value == "Мука"
+    assert condition.model_type == ""
+    assert filter.recursive is True
+    assert filter.date_from == date_from
+    assert filter.date_to == date_to
+
+
+def test_raise_turnover_properties_preserve_balances():
+    """Строка ОСВ отклоняет неверные показатели и ссылки до изменения данных."""
+    # Подготовка
+    storage = storage_manager()
+    storage.load()
+    item = storage.nomenclatures[0]
+    row = turnover_row_dto(item, storage.warehouses[0], item.range, 10, 5, 3)
+    cases = [("receipt", -1), ("expense", -1), ("opening_balance", float("nan")),
+             ("receipt", True), ("nomenclature", "Мука"), ("storage", None), ("range", 10)]
+
+    # Действие и проверки
+    for name, value in cases:
+        with pytest.raises(arguments_exception):
+            setattr(row, name, value)
+    assert row.opening_balance == 10
+    assert row.receipt == 5
+    assert row.expense == 3
+    assert row.closing_balance == 12
+    assert row.nomenclature is item
+
+
+def test_success_dto_serialization_uses_public_properties():
+    """Закрытые поля DTO не меняют JSON-контракт и не доступны клиенту."""
+    # Подготовка
+    filter = filter_dto([filter_item_dto("name", value="Мука")])
+    factory = deserialize_factory()
+
+    # Действие
+    data = convert_factory().serialize(filter)
+    restored = factory.deserialize_as(filter_dto, data)
+
+    # Проверки
+    assert set(data) == {"filters", "recursive", "date_from", "date_to"}
+    assert set(data["filters"][0]) == {"field_name", "filter_type", "value", "model_type"}
+    assert restored == filter
+    with pytest.raises(arguments_exception):
+        factory.deserialize_as(filter_dto, {"_recursive": False})

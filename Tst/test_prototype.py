@@ -63,17 +63,18 @@ def test_clone_prototype_applies_all_filters():
     assert unfiltered.data is not pr.data
 
 
-def test_clone_prototype_rejects_unknown_filter_type():
-    """Неподдерживаемое условие отклоняется без изменения исходного прототипа."""
+def test_filter_rejects_unknown_filter_type():
+    """Неподдерживаемая операция отклоняется при изменении DTO."""
     # Подготовка
     raw = group_model.create_raw()
     pr = prototype([raw])
     filter = filter_dto([filter_item_dto("name", filter_type_enum.EQUALS, raw.name)])
-    filter.filters[0].filter_type = "unknown"
 
     # Действие и проверки
     with pytest.raises(arguments_exception):
-        pr.clone(filter)
+        filter.filters[0].filter_type = "unknown"
+    assert filter.filters[0].filter_type is filter_type_enum.EQUALS
+    assert pr.clone(filter).data == [raw]
     assert pr.data == [raw]
 
 

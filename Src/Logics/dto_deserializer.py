@@ -1,4 +1,5 @@
-from dataclasses import fields, is_dataclass, MISSING
+from dataclasses import is_dataclass
+from inspect import signature, Parameter
 from typing import get_args, get_origin, get_type_hints
 
 from Src.Core.abstract_deserializer import abstract_deserializer
@@ -6,7 +7,7 @@ from Src.Core.exception import arguments_exception
 from Src.Logics.convert_factory import convert_factory
 
 class dto_deserializer(abstract_deserializer):
-    """Общий обработчик DTO: состав полей берётся из объявления dataclass."""
+    """Общий обработчик DTO: параметры берутся из конструктора модели."""
 
     def __init__(self, model_type: type, factory):
         super().__init__(model_type)
@@ -17,23 +18,25 @@ class dto_deserializer(abstract_deserializer):
         model = self.model_type
         if not isinstance(data, dict) or data.get("type") != f"{model.__module__}.{model.__qualname__}":
             raise arguments_exception("Тип JSON не соответствует DTO", "type")
-        definitions = {item.name: item for item in fields(model) if item.init}
+        definitions = signature(model).parameters
         computed = {
             name for cls in model.__mro__ for name, value in vars(cls).items()
             if isinstance(value, property) and value.fset is None and not name.startswith("_")
         }
         if data.keys() - definitions.keys() - computed - {"type"}:
             raise arguments_exception("Неизвестное поле DTO", "data")
-        hints = get_type_hints(model)
+        hints = get_type_hints(model.__init__)
         values = {}
         for name, definition in definitions.items():
             if name not in data:
-                if definition.default is MISSING and definition.default_factory is MISSING:
+                if definition.default is Parameter.empty:
                     raise arguments_exception("Отсутствует обязательное поле DTO", name)
                 continue
             value = data[name]
             hint = hints.get(name)
-            if get_origin(hint) is list and is_dataclass(get_args(hint)[0]) and isinstance(value, list):
+            if get_origin(hint) is list and is_dataclass(get_args(hint)[0]):
+                if not isinstance(value, list):
+                    raise arguments_exception("Ожидается список DTO", name)
                 value = [self.__factory.deserialize_as(get_args(hint)[0], item) for item in value]
             else:
                 value = self.__factory.deserialize(value)

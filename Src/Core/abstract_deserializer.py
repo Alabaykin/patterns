@@ -6,7 +6,7 @@ from Src.Core.exception import arguments_exception
 
 class abstract_deserializer(ABC):
     """
-    Базовый контракт восстановления доменной модели из словаря JSON.
+    Базовый контракт восстановления доменной модели или DTO из словаря JSON.
     """
 
     def __init__(self, model_type: type):
@@ -21,13 +21,13 @@ class abstract_deserializer(ABC):
     @property
     def model_type(self) -> type:
         """
-        Получение типа восстанавливаемой доменной модели.
+        Получение типа восстанавливаемой модели.
         """
         return self.__model_type
 
     @abstractmethod
     def deserialize(self, data: dict) -> object:
         """
-        Восстановление модели и ее идентификатора из словаря JSON.
+        Восстановление модели из словаря JSON.
         """
         pass
