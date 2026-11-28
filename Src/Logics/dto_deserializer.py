@@ -21,7 +21,8 @@ class dto_deserializer(abstract_deserializer):
         definitions = signature(model).parameters
         computed = {
             name for cls in model.__mro__ for name, value in vars(cls).items()
-            if isinstance(value, property) and value.fset is None and not name.startswith("_")
+            if isinstance(value, property) and value.fset is None
+            and name not in definitions and not name.startswith("_")
         }
         if data.keys() - definitions.keys() - computed - {"type"}:
             raise arguments_exception("Неизвестное поле DTO", "data")

@@ -2,10 +2,87 @@ openapi: 3.0.3
 info:
   title: API «Ромашка»
   version: "1.0"
-  description: Отчёты и CRUD доменных сущностей с проверкой ссылочной целостности.
+  description: Отчёты, CRUD доменных сущностей с проверкой ссылочной целостности и журнал событий.
 servers:
   - url: /
 paths:
+  /api/logs:
+    get:
+      operationId: logs.get_logs
+      summary: Получить журнал событий
+      description: >-
+        Все заданные фильтры применяются совместно. По умолчанию сначала идут свежие записи.
+        Для периода обе границы включены. Строковые поля сортируются по значению.
+      parameters:
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/LogSubsystem'
+        - $ref: '#/components/parameters/LogDateFrom'
+        - $ref: '#/components/parameters/LogDateTo'
+        - $ref: '#/components/parameters/LogSortBy'
+        - $ref: '#/components/parameters/LogOrder'
+      responses:
+        '200':
+          description: Подходящие записи или пустой массив.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LogEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          description: Журнал недоступен или содержит некорректную запись.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/logs/export/{format_name}:
+    get:
+      operationId: logs.export_logs
+      summary: Выгрузить журнал в TXT, CSV или Markdown
+      description: >-
+        Применяет те же фильтры и сортировку, что и JSON-метод.
+        TXT и CSV скачиваются. Markdown отображается в браузере как текст.
+      parameters:
+        - name: format_name
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [TXT, CSV, MARKDOWN]
+        - $ref: '#/components/parameters/LogLevel'
+        - $ref: '#/components/parameters/LogSubsystem'
+        - $ref: '#/components/parameters/LogDateFrom'
+        - $ref: '#/components/parameters/LogDateTo'
+        - $ref: '#/components/parameters/LogSortBy'
+        - $ref: '#/components/parameters/LogOrder'
+      responses:
+        '200':
+          description: Файл TXT или CSV либо текст Markdown.
+          headers:
+            Content-Disposition:
+              description: Присутствует для скачиваемых TXT и CSV.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                type: string
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          description: Журнал недоступен или содержит некорректную запись.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/filter/{entity_type}:
     parameters:
       - $ref: '#/components/parameters/EntityType'
@@ -344,6 +421,37 @@ components:
                     sub_recipe:
                       id: код-вложенного-рецепта-из-GET
   schemas:
+    LogLevel:
+      type: string
+      enum: [ERROR, INFO, DEBUG]
+    LogEvent:
+      type: object
+      required: [timestamp, event, subsystem, level, operation, target, status, message]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Время события в UTC.
+        event:
+          type: string
+          example: crud_operation
+        subsystem:
+          type: string
+          example: CRUD
+        level:
+          $ref: '#/components/schemas/LogLevel'
+        operation:
+          type: string
+          example: CREATE
+        target:
+          type: string
+          example: group_model/group-1
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+          example: 'group_model: Создана группа'
     Filter:
       type: object
       additionalProperties: false
@@ -450,6 +558,49 @@ components:
         detail:
           type: string
   parameters:
+    LogLevel:
+      name: level
+      in: query
+      description: Уровень сообщения.
+      schema:
+        $ref: '#/components/schemas/LogLevel'
+    LogSubsystem:
+      name: subsystem
+      in: query
+      description: Название подсистемы, например CRUD, WAREHOUSE, WEB или SETTINGS.
+      schema:
+        type: string
+        minLength: 1
+      example: CRUD
+    LogDateFrom:
+      name: date_from
+      in: query
+      description: Начало периода включительно.
+      schema:
+        type: string
+        format: date-time
+    LogDateTo:
+      name: date_to
+      in: query
+      description: Конец периода включительно.
+      schema:
+        type: string
+        format: date-time
+    LogSortBy:
+      name: sort_by
+      in: query
+      description: Поле записи журнала, например timestamp, subsystem или operation.
+      schema:
+        type: string
+        default: timestamp
+    LogOrder:
+      name: order
+      in: query
+      description: Направление сортировки.
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
     EntityType:
       name: entity_type
       in: path

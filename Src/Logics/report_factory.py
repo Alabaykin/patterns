@@ -32,10 +32,12 @@ class report_factory(abstract_report_factory):
         """Настройки, определяющие формат по умолчанию."""
         return self.__settings
 
-    def create(self, report_type: report_type_enum) -> abstract_report:
+    def create(self, report_type: report_type_enum, *, flat_csv: bool = False) -> abstract_report:
         """Создать построитель выбранного формата."""
         if not isinstance(report_type, report_type_enum) or report_type not in self.__mapping:
             raise arguments_exception("Неизвестный формат отчёта", "report_type")
+        if flat_csv and report_type is report_type_enum.CSV:
+            return csv_report(flat=True)
         return self.__mapping[report_type]()
 
     def create_default(self) -> abstract_report:

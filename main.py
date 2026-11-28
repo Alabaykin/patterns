@@ -11,6 +11,7 @@ from Src.Logics.settings_manager import settings_manager
 from Src.Logics.storage_manager import storage_manager
 from Src.Logics.report_factory import report_factory
 from Src.Dtos.report_type_enum import report_type_enum
+from Src.Logics.log_controller import log_controller
 from Src.Logics.log_service import log_service
 from Src.Logics.observer import observer
 
@@ -26,6 +27,7 @@ service = entity_service(storage)
 controller = entity_controller(service)
 
 factory = report_factory(settings.settings)
+logs = log_controller(logger, factory)
 report = factory.create(report_type_enum.TXT)
 
 
