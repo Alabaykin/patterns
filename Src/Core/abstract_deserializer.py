@@ -1,32 +1,33 @@
 from abc import ABC, abstractmethod
+from dataclasses import is_dataclass
 from Src.Core.abstract_entity import abstract_entity
 from Src.Core.exception import arguments_exception
 
 
 class abstract_deserializer(ABC):
     """
-    Базовый контракт восстановления доменной модели из словаря JSON.
+    Базовый контракт восстановления доменной модели или DTO из словаря JSON.
     """
 
-    def __init__(self, model_type: type[abstract_entity]):
+    def __init__(self, model_type: type):
         """
         Инициализация десериализатора с типом восстанавливаемой модели.
         """
         super().__init__()
-        if not isinstance(model_type, type) or not issubclass(model_type, abstract_entity):
-            raise arguments_exception("Тип модели должен наследовать abstract_entity", "model_type")
+        if not isinstance(model_type, type) or not (issubclass(model_type, abstract_entity) or is_dataclass(model_type)):
+            raise arguments_exception("Ожидается доменная модель или DTO", "model_type")
         self.__model_type = model_type
 
     @property
-    def model_type(self) -> type[abstract_entity]:
+    def model_type(self) -> type:
         """
-        Получение типа восстанавливаемой доменной модели.
+        Получение типа восстанавливаемой модели.
         """
         return self.__model_type
 
     @abstractmethod
-    def deserialize(self, data: dict) -> abstract_entity:
+    def deserialize(self, data: dict) -> object:
         """
-        Восстановление модели и ее идентификатора из словаря JSON.
+        Восстановление модели из словаря JSON.
         """
         pass
