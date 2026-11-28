@@ -1,3 +1,6 @@
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.observer import observer
 from itertools import groupby
 
 from Src.Core.exception import arguments_exception
@@ -35,7 +38,9 @@ class turnover_service:
             if filter.date_to is not None:
                 period.append(filter_item_dto("period", filter_type_enum.LESS_EQUALS, filter.date_to, "transaction_model"))
             movements = selected.clone(filter_dto(period, recursive=False)).data
-            return self._rows(before, movements)
+            rows = self._rows(before, movements)
+            observer.create(event_type.storage_operation(), log_event_dto("TURNOVER", "transactions", f"Сформирована ОСВ: {len(rows)} строк"))
+            return rows
 
     @staticmethod
     def _rows(before: list, movements: list) -> list[turnover_row_dto]:

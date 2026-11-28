@@ -1,3 +1,6 @@
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.observer import observer
 from Src.Core.abstract_entity import abstract_entity
 from Src.Core.validator import validator
 from Src.Models.organization_model import organization_model
@@ -34,7 +37,20 @@ class settings_model(abstract_entity):
     @organization.setter
     def organization(self, value: organization_model) -> None:
         validator.validate(value, organization_model)
+        previous = self.__organization
+        if getattr(self, "_notify_enabled", False):
+            if previous is not None:
+                previous._notify_settings = False
+            value._notify_settings = True
         self.__organization = value
+        self._notify_change("organization", previous, self.__organization)
+
+    def _notify_change(self, field_name: str, previous, current) -> None:
+        """Сообщать только об изменении действующих, а не собираемых настроек."""
+        if getattr(self, "_notify_enabled", False) and (previous != current or field_name == "organization" and previous is not current):
+            observer.create(event_type.change_settings(), log_event_dto(
+                "UPDATE", f"settings.{field_name}", "Изменён параметр настроек"
+            ))
 
     @property
     def company(self) -> organization_model:
@@ -57,7 +73,9 @@ class settings_model(abstract_entity):
     @boss_name.setter
     def boss_name(self, value: str) -> None:
         validator.validate(value, str, 255)
+        previous = self.__boss_name
         self.__boss_name = value.strip()
+        self._notify_change("boss_name", previous, self.__boss_name)
 
     """
     Наименование главного бухгалтера
@@ -69,7 +87,9 @@ class settings_model(abstract_entity):
     @account_name.setter
     def account_name(self, value: str) -> None:
         validator.validate(value, str, 255)
+        previous = self.__account_name
         self.__account_name = value.strip()
+        self._notify_change("account_name", previous, self.__account_name)
 
     """
     Флаг первого старта
@@ -83,7 +103,9 @@ class settings_model(abstract_entity):
     @is_first.setter
     def is_first(self, value: bool) -> None:
         validator.validate(value, bool)
+        previous = self.__is_first
         self.__is_first = value
+        self._notify_change("is_first", previous, self.__is_first)
 
     """
     Формат отчета по умолчанию
@@ -105,7 +127,9 @@ class settings_model(abstract_entity):
             except KeyError as error:
                 raise arguments_exception("Неизвестный формат отчёта", "response_format") from error
         validator.validate(value, report_type_enum)
+        previous = self.__response_format
         self.__response_format = value
+        self._notify_change("response_format", previous, self.__response_format)
 
     @property
     def format(self) -> report_type_enum:

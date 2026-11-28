@@ -1,3 +1,5 @@
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.convert_factory import convert_factory
 import json
 from pathlib import Path
 
@@ -42,12 +44,9 @@ class settings_manager(abstract_manager, abstract_abservable):
         except (OSError, UnicodeError, ValueError, arguments_exception) as error:
             raise operation_exception(f"Ошибка при загрузке настроек '{path}': {error}") from error
         self.__data = data
-        if self._settings is None:
-            self._settings = candidate
-        else:
-            self._settings.replace_state(candidate)
+        self._apply(candidate)
         self.__is_loaded = True
-        observer.create(event_type.load_settings())
+        observer.create(event_type.load_settings(), log_event_dto("LOAD", str(path), "Загружены настройки"))
 
     def convert(self) -> bool:
         """Повторно преобразовать ранее прочитанные данные тем же десериализатором."""
@@ -56,12 +55,28 @@ class settings_manager(abstract_manager, abstract_abservable):
         candidate = deserialize_factory().deserialize(self.__data)
         if not isinstance(candidate, settings_model):
             raise arguments_exception("Ожидается модель настроек", "type")
+        self._apply(candidate)
+        return True
+
+    def _apply(self, candidate: settings_model) -> None:
+        """Применить готовую модель и сообщить об изменившихся параметрах."""
+        previous = convert_factory().serialize(self._settings) if self._settings is not None else None
         if self._settings is None:
             self._settings = candidate
         else:
+            if self._settings.organization is not None:
+                self._settings.organization._notify_settings = False
             self._settings.replace_state(candidate)
-        observer.create(event_type.change_settings())
-        return True
+        self._settings._notify_enabled = True
+        if self._settings.organization is not None:
+            self._settings.organization._notify_settings = True
+        if previous is not None:
+            current = convert_factory().serialize(self._settings)
+            fields = [name for name in current if name not in ("id", "type") and previous.get(name) != current[name]]
+            if fields:
+                observer.create(event_type.change_settings(), log_event_dto(
+                    "UPDATE", "settings", "Изменены параметры: " + ", ".join(fields)
+                ))
 
     def handler(self, event_types: str, params: object = None) -> None:
         """Обработать сообщение о загрузке настроек, как в учебном примере."""

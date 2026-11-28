@@ -1,6 +1,9 @@
+from pathlib import Path
 import connexion
 from connexion.resolver import RelativeResolver
-from flask import Response, jsonify, redirect
+from flask import Response, jsonify, redirect, request
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
 from Src.Core.exception import arguments_exception, entity_conflict_exception, entity_not_found_exception
 from Src.Logics.entity_controller import entity_controller
 from Src.Logics.entity_service import entity_service
@@ -8,7 +11,10 @@ from Src.Logics.settings_manager import settings_manager
 from Src.Logics.storage_manager import storage_manager
 from Src.Logics.report_factory import report_factory
 from Src.Dtos.report_type_enum import report_type_enum
+from Src.Logics.log_service import log_service
+from Src.Logics.observer import observer
 
+logger = log_service(str(Path(__file__).resolve().parent / "logs" / "app.log"))
 app = connexion.FlaskApp(__name__)
 
 settings = settings_manager()
@@ -21,6 +27,15 @@ controller = entity_controller(service)
 
 factory = report_factory(settings.settings)
 report = factory.create(report_type_enum.TXT)
+
+
+@app.app.after_request
+def log_web_response(response):
+    """Сообщить о завершении запроса, обработанного Flask."""
+    observer.create(event_type.web_request(), log_event_dto(
+        request.method, request.path, "Завершён Web-запрос", str(response.status_code)
+    ))
+    return response
 
 
 @app.route("/")

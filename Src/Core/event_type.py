@@ -4,6 +4,21 @@
 """
 class event_type:
 
+    @staticmethod
+    def crud_operation() -> str:
+        """Выполнена CRUD операция над доменной сущностью."""
+        return "crud_operation"
+
+    @staticmethod
+    def storage_operation() -> str:
+        """Выполнена складская операция или сформирована ОСВ."""
+        return "storage_operation"
+
+    @staticmethod
+    def web_request() -> str:
+        """Завершён вызов Web-метода."""
+        return "web_request"
+
     """
     Изменены настройки
     """

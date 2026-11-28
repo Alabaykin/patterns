@@ -71,7 +71,7 @@ def test_observer_unsubscribe_during_notification():
 
 
 def test_settings_manager_observer_events(tmp_path):
-    """Менеджер сообщает об успешной загрузке и конвертации, но не об ошибке чтения."""
+    """Повторная конвертация тех же настроек и ошибка чтения не создают ложных изменений."""
     # Подготовка
     saved = observer.handlers.copy()
     observer.handlers.clear()
@@ -84,6 +84,7 @@ def test_settings_manager_observer_events(tmp_path):
         # Действие
         manager.load()
         settings = manager.settings
+        source.events.clear()
         assert manager.convert()
         with pytest.raises(operation_exception):
             manager.load(str(tmp_path / "missing.json"))
@@ -92,6 +93,6 @@ def test_settings_manager_observer_events(tmp_path):
         assert manager is same
         assert manager.settings is settings
         assert observer.handlers.count(manager) == 1
-        assert source.events == [(event_type.load_settings(), None), (event_type.change_settings(), None)]
+        assert source.events == []
     finally:
         observer.handlers[:] = saved

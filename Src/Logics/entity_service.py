@@ -1,3 +1,6 @@
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.observer import observer
 from uuid import uuid4
 
 from Src.Core.abstract_entity import abstract_entity
@@ -61,7 +64,9 @@ class entity_service:
     def list_entities(self, entity_type: str) -> list[abstract_entity]:
         """Получить записи выбранного типа."""
         collection, _ = self._resolve(entity_type)
-        return self.__storage.items(collection)
+        result = self.__storage.items(collection)
+        observer.create(event_type.crud_operation(), log_event_dto("READ", entity_type, f"Получен список: {len(result)}"))
+        return result
 
     def filter_entities(self, entity_type: str, filter: filter_dto) -> list[abstract_entity]:
         """Применить один прототип к коллекции выбранного типа."""
@@ -69,7 +74,9 @@ class entity_service:
         if filter.date_from is not None or filter.date_to is not None:
             raise arguments_exception("Период применяется только к ОСВ", "date_from")
         with self.__storage.lock:
-            return prototype(self.__storage.items(collection)).clone(filter).data
+            result = prototype(self.__storage.items(collection)).clone(filter).data
+            observer.create(event_type.crud_operation(), log_event_dto("READ", entity_type, f"Фильтрация: {len(result)} записей"))
+            return result
 
     def turnover(self, filter: filter_dto) -> list:
         """Получить количественную ОСВ с фильтрацией по транзакциям и их ссылкам."""
@@ -85,6 +92,7 @@ class entity_service:
             item = self.__storage.find(identifier.strip())
             if item is None or type(item) is not model:
                 raise entity_not_found_exception(f"Не найдена сущность '{entity_type}' с кодом '{identifier}'")
+            observer.create(event_type.crud_operation(), log_event_dto("READ", f"{entity_type}/{item.id}", "Получена сущность"))
             return item
 
     def get_by_type_and_id(self, entity_type: str, identifier: str):
@@ -98,8 +106,12 @@ class entity_service:
         with self.__storage.lock:
             item = self.__storage.code_owner(identifier.strip())
             if item is not None and type(item) is model:
+                observer.create(event_type.crud_operation(), log_event_dto("READ", f"{entity_type}/{item.id}", "Получена сущность для отчёта"))
                 return item
-            return self.__storage.name_owner(collection, identifier)
+            item = self.__storage.name_owner(collection, identifier)
+            if item is not None:
+                observer.create(event_type.crud_operation(), log_event_dto("READ", f"{entity_type}/{item.id}", "Получена сущность для отчёта"))
+            return item
 
     def find_referrers(self, target: abstract_entity) -> list[abstract_entity]:
         """Найти прямых и транзитивных пользователей по индексированным рёбрам."""

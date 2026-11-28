@@ -1,3 +1,6 @@
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.observer import observer
 from typing import Self
 from Src.Core.abstract_entity import abstract_entity
 from Src.Core.exception import arguments_exception
@@ -54,7 +57,9 @@ class organization_model(abstract_entity):
         """
         if not isinstance(value, str) or not value.strip().isdigit() or len(value.strip()) not in (10, 12):
             raise arguments_exception("ИНН должен состоять из 10 или 12 цифр", "inn")
+        previous = self._inn
         self._inn = value.strip()
+        self._notify_settings_change("inn", previous, self._inn)
 
     @property
     def bik(self) -> str:
@@ -70,7 +75,9 @@ class organization_model(abstract_entity):
         """
         if not isinstance(value, str) or not value.strip().isdigit() or len(value.strip()) != 9:
             raise arguments_exception("БИК должен состоять ровно из 9 цифр", "bik")
+        previous = self._bik
         self._bik = value.strip()
+        self._notify_settings_change("bik", previous, self._bik)
 
     @property
     def account(self) -> str:
@@ -86,7 +93,9 @@ class organization_model(abstract_entity):
         """
         if not isinstance(value, str) or not value.strip().isdigit() or len(value.strip()) != 20:
             raise arguments_exception("Счет должен состоять ровно из 20 цифр", "account")
+        previous = self._account
         self._account = value.strip()
+        self._notify_settings_change("account", previous, self._account)
 
     @property
     def ownership_type(self) -> str:
@@ -104,5 +113,21 @@ class organization_model(abstract_entity):
             raise arguments_exception("Форма собственности должна быть непустой строкой", "ownership_type")
         if len(value.strip()) > 50:
             raise arguments_exception("Форма собственности не должна превышать 50 символов", "ownership_type")
+        previous = self._ownership_type
         self._ownership_type = value.strip()
+        self._notify_settings_change("ownership_type", previous, self._ownership_type)
 
+
+    @abstract_entity.name.setter
+    def name(self, value: str) -> None:
+        """Изменить имя организации и уведомить о смене действующих настроек."""
+        previous = self.name
+        abstract_entity.name.fset(self, value)
+        self._notify_settings_change("name", previous, self.name)
+
+    def _notify_settings_change(self, field_name: str, previous, current) -> None:
+        """Отмечать изменения только карточки организации действующих настроек."""
+        if getattr(self, "_notify_settings", False) and previous != current:
+            observer.create(event_type.change_settings(), log_event_dto(
+                "UPDATE", f"settings.organization.{field_name}", "Изменён параметр организации"
+            ))
