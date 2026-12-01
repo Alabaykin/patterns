@@ -1,3 +1,6 @@
+from Src.Core.event_type import event_type
+from Src.Dtos.log_event_dto import log_event_dto
+from Src.Logics.observer import observer
 import json
 from datetime import datetime
 from threading import RLock
@@ -254,6 +257,7 @@ class storage_manager(abstract_manager):
             self.__by_id[item.id] = item
             self.__by_code[item.id.lower()] = item
             self.__revision += 1
+            self._record_operation("CREATE", item)
 
     def replace(self, collection: str, target: abstract_entity, candidate: abstract_entity) -> None:
         """Применить проверенное состояние с сохранением экземпляра и перестройкой его ключей."""
@@ -271,6 +275,7 @@ class storage_manager(abstract_manager):
             self.__by_id[target.id] = target
             self.__by_code[target.id.lower()] = target
             self.__revision += 1
+            self._record_operation("UPDATE", target)
 
     def remove(self, collection: str, item: abstract_entity) -> None:
         """Удалить проверенную сервисом запись и её поисковые ключи."""
@@ -282,6 +287,18 @@ class storage_manager(abstract_manager):
             del self.__by_id[item.id]
             del self.__by_code[item.id.lower()]
             self.__revision += 1
+            self._record_operation("DELETE", item)
+
+    @staticmethod
+    def _record_operation(operation: str, item: abstract_entity) -> None:
+        """Сообщить о выполненной записи; транзакцию также отметить как складскую."""
+        message = f"{type(item).__name__}: {item.name}"
+        if isinstance(item, transaction_model):
+            message += f"; склад={item.storage.id}; номенклатура={item.nomenclature.id}; количество={item.value}; единица={item.range.id}"
+        data = log_event_dto(operation, f"{type(item).__name__}/{item.id}", message)
+        observer.create(event_type.crud_operation(), data)
+        if isinstance(item, transaction_model):
+            observer.create(event_type.storage_operation(), data)
 
     def _replace_all(self, collections: dict) -> None:
         """Подготовить новые поисковые индексы до атомарной замены всех коллекций."""
