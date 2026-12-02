@@ -70,6 +70,10 @@ class reference_index:
         result.discard(identifier)
         return sorted(result)
 
+    def direct_referrers(self, identifier: str) -> set[str]:
+        """Получить коды владельцев непосредственных ссылок на сущность."""
+        return set(self.__reverse.get(identifier, ()))
+
     def _remove_outgoing(self, identifier: str) -> None:
         """Удалить только исходящие рёбра, сохранив входящие ссылки при обновлении."""
         for target in self.__forward.pop(identifier, ()):

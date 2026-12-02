@@ -250,9 +250,9 @@ def test_success_entity_service_and_controller_singleton():
         storage.load()
 
 
-def test_success_entity_service_keeps_reference_when_one_recipe_row_remains():
+def test_success_entity_service_removes_duplicate_rows_and_updates_reference_index():
     """
-    Удаление одной из двух строк не освобождает ингредиент, пока его использует другая строка.
+    Удаление ингредиента освобождает ссылки из обеих строк, включая ссылку на вложенную карту.
     """
     # Подготовка
     storage = storage_manager()
@@ -266,22 +266,23 @@ def test_success_entity_service_keeps_reference_when_one_recipe_row_remains():
             "nomenclature": {"id": item.id}, "range": {"id": item.range.id},
             "gross": 1, "net": 1,
         }
+        nested = service.create("recipe", {"name": "Вложенная карта"})
+        row["sub_recipe"] = {"id": nested.id}
         recipe = service.create("recipe", {"name": "Карта повторных строк", "rows": [row, row]})
+        parent = service.create("recipe", {
+            "name": "Родительская карта",
+            "rows": [{**row, "nomenclature": {"id": storage.nomenclatures[0].id}, "sub_recipe": {"id": recipe.id}}],
+        })
 
         # Действие
-        service.update("recipe", recipe.id, {"name": recipe.name, "rows": [row]})
-
-        # Проверка
-        assert service.find_referrers(item) == [recipe]
-        with pytest.raises(entity_conflict_exception):
-            service.delete("nomenclature", item.id)
-
-        # Действие
-        service.update("recipe", recipe.id, {"name": recipe.name, "rows": []})
-
-        # Проверка
-        assert service.find_referrers(item) == []
         service.delete("nomenclature", item.id)
+
+        # Проверка
+        assert recipe.rows == []
+        assert parent.rows[0].sub_recipe is recipe
+        assert service.find_referrers(recipe) == [parent]
+        assert service.find_referrers(nested) == []
+        assert storage.find(item.id) is None
     finally:
         storage.load()
 

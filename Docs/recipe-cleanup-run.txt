@@ -1,0 +1,14 @@
+GET http://127.0.0.1:50510/api/entities/recipe_model
+Песочное тесто: Мука пшеничная, Сливочное масло, Сахар, Яйцо куриное, Ванилин
+Крем со сгущенкой: Сливочное масло, Молоко сгущенное вареное
+Вафельный торт с кремом: Песочное тесто, Крем со сгущенкой, Коробка для торта
+DELETE http://127.0.0.1:50510/api/entities/nomenclature_model/279228ee-1906-4ccd-9a08-8aede74fd1bb (Сливочное масло)
+HTTP 204
+GET http://127.0.0.1:50510/api/entities/recipe_model
+Песочное тесто: Мука пшеничная, Сахар, Яйцо куриное, Ванилин
+Крем со сгущенкой: Молоко сгущенное вареное
+Вафельный торт с кремом: Песочное тесто, Крем со сгущенкой, Коробка для торта
+GET http://127.0.0.1:50510/api/logs (CRUD, INFO)
+{"event":"crud_operation","level":"INFO","message":"recipe_model: Песочное тесто. Удалён ингредиент Сливочное масло (279228ee-1906-4ccd-9a08-8aede74fd1bb), удалено строк: 1","operation":"UPDATE","status":"success","subsystem":"CRUD","target":"recipe_model/2bb8940a-b7e7-447f-903e-7d1859a3a8de","timestamp":"2026-12-02T20:41:47.883819+08:00"}
+{"event":"crud_operation","level":"INFO","message":"recipe_model: Крем со сгущенкой. Удалён ингредиент Сливочное масло (279228ee-1906-4ccd-9a08-8aede74fd1bb), удалено строк: 1","operation":"UPDATE","status":"success","subsystem":"CRUD","target":"recipe_model/827e7072-f811-4719-ae73-c04f77c466c3","timestamp":"2026-12-02T20:41:47.884581+08:00"}
+{"event":"crud_operation","level":"INFO","message":"nomenclature_model: Сливочное масло","operation":"DELETE","status":"success","subsystem":"CRUD","target":"nomenclature_model/279228ee-1906-4ccd-9a08-8aede74fd1bb","timestamp":"2026-12-02T20:41:47.885155+08:00"}

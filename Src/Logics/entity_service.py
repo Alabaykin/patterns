@@ -8,11 +8,13 @@ from Src.Core.exception import arguments_exception, entity_conflict_exception, e
 from Src.Logics.convert_factory import convert_factory
 from Src.Logics.deserialize_factory import deserialize_factory
 from Src.Logics.entity_registry import entity_registry
+from Src.Logics.recipe_cleanup import nomenclature_deletion, recipe_cleanup
 from Src.Logics.reference_index import reference_index
 from Src.Logics.storage_manager import storage_manager
 from Src.Dtos.filter_dto import filter_dto
 from Src.Logics.prototype import prototype
 from Src.Logics.turnover_service import turnover_service
+from Src.Models.nomenclature_model import nomenclature_model
 
 
 class entity_service:
@@ -36,6 +38,7 @@ class entity_service:
         self.__revision = -1
         with self.__storage.lock:
             self._sync_references()
+        observer.add(recipe_cleanup())
         self._initialized = True
 
     @property
@@ -191,13 +194,32 @@ class entity_service:
             self.__revision = self.__storage.revision
             return target
 
+    def _clean_recipe_rows(self, ingredient: nomenclature_model) -> None:
+        """Применить подготовленные составы, если снимаются все прямые ссылки."""
+        owner_ids = self.__references.direct_referrers(ingredient.id)
+        owners = [self.__storage.by_id[key] for key in sorted(owner_ids)]
+        deletion = nomenclature_deletion(ingredient, owners)
+        observer.create(event_type.deleting_nomenclature(), deletion)
+        if owner_ids != deletion.replacements.keys():
+            self._ensure_not_referenced(ingredient)
+
+        for recipe in owners:
+            replacement = deletion.replacements[recipe.id]
+            removed = len(recipe.rows) - len(replacement.rows)
+            details = f"Удалён ингредиент {ingredient.name} ({ingredient.id}), удалено строк: {removed}"
+            self.__storage.replace("recipes", recipe, replacement, details)
+            self.__references.update(recipe.id, {item.id for item in replacement.get_references()})
+
     def delete(self, entity_type: str, identifier: str) -> None:
-        """Удалить свободный объект без обхода свойств остальных моделей."""
+        """Удалить сущность и очистить строки рецептов, использовавших ингредиент."""
         collection, _ = self._resolve(entity_type)
         with self.__storage.lock:
             self._sync_references()
             target = self.get(entity_type, identifier)
-            self._ensure_not_referenced(target)
+            if isinstance(target, nomenclature_model):
+                self._clean_recipe_rows(target)
+            else:
+                self._ensure_not_referenced(target)
             self.__storage.remove(collection, target)
             self.__references.remove(target.id)
             self.__revision = self.__storage.revision

@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import RLock
 
 from Src.Core.abstract_abservable import abstract_abservable
+from Src.Core.event_type import event_type
 from Src.Core.exception import arguments_exception, operation_exception
 from Src.Core.validator import validator
 from Src.Dtos.log_event_dto import log_event_dto
@@ -30,6 +31,8 @@ class log_service(abstract_abservable):
     def handler(self, event_types: str, params: object = None) -> None:
         """Сериализовать DTO общим механизмом и дописать запись в UTF-8."""
         validator.validate(event_types, str)
+        if event_types == event_type.deleting_nomenclature():
+            return
         validator.validate(params, log_event_dto)
         record = convert_factory().serialize(params.for_event(event_types))
         try:

@@ -259,7 +259,7 @@ class storage_manager(abstract_manager):
             self.__revision += 1
             self._record_operation("CREATE", item)
 
-    def replace(self, collection: str, target: abstract_entity, candidate: abstract_entity) -> None:
+    def replace(self, collection: str, target: abstract_entity, candidate: abstract_entity, details: str = "") -> None:
         """Применить проверенное состояние с сохранением экземпляра и перестройкой его ключей."""
         with self.__lock:
             self._ensure_unique(collection, candidate, target)
@@ -267,7 +267,8 @@ class storage_manager(abstract_manager):
             if records.get(target.name.lower()) is not target or type(target) is not type(candidate):
                 raise arguments_exception("Обновляемый объект не соответствует записи кэша", "target")
             old_id, old_name = target.id, target.name.lower()
-            del records[old_name]
+            if old_name != candidate.name.lower():
+                del records[old_name]
             del self.__by_id[old_id]
             del self.__by_code[old_id.lower()]
             target.replace_state(candidate)
@@ -275,7 +276,7 @@ class storage_manager(abstract_manager):
             self.__by_id[target.id] = target
             self.__by_code[target.id.lower()] = target
             self.__revision += 1
-            self._record_operation("UPDATE", target)
+            self._record_operation("UPDATE", target, details)
 
     def remove(self, collection: str, item: abstract_entity) -> None:
         """Удалить проверенную сервисом запись и её поисковые ключи."""
@@ -290,9 +291,11 @@ class storage_manager(abstract_manager):
             self._record_operation("DELETE", item)
 
     @staticmethod
-    def _record_operation(operation: str, item: abstract_entity) -> None:
+    def _record_operation(operation: str, item: abstract_entity, details: str = "") -> None:
         """Сообщить о выполненной записи; транзакцию также отметить как складскую."""
         message = f"{type(item).__name__}: {item.name}"
+        if details:
+            message += f". {details}"
         if isinstance(item, transaction_model):
             message += f"; склад={item.storage.id}; номенклатура={item.nomenclature.id}; количество={item.value}; единица={item.range.id}"
         data = log_event_dto(operation, f"{type(item).__name__}/{item.id}", message)
