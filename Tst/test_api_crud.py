@@ -1,6 +1,11 @@
+import pytest
+
 from main import app, storage, service
+from Src.Dtos.log_query_dto import log_query_dto
 from Src.Dtos.report_type_enum import report_type_enum
 from Src.Logics.convert_factory import convert_factory
+from Src.Logics.log_service import log_service
+from Src.Logics.observer import observer
 
 
 def _snapshot():
@@ -171,21 +176,70 @@ def test_conflict_api_base_unit_used_by_derived_unit():
         storage.load()
 
 
-def test_conflict_api_nomenclature_used_in_recipe():
-    """
-    Начальные данные используют единые экземпляры и блокируют удаление ингредиента.
-    """
+def test_delete_api_ingredient_from_multiple_recipes(tmp_path):
+    """Масло исчезает из двух карт. В журнале видны обе очистки и одно удаление."""
     # Подготовка
     storage.load()
-    ingredient = storage.nomenclatures[0]
-    before = _snapshot()
-    with app.test_client() as client:
-        # Действие
-        response = client.delete(f"/api/entities/nomenclature_model/{ingredient.id}")
+    ingredient = storage.name_owner("nomenclatures", "Сливочное масло")
+    recipe_url = "/api/entities/recipe_model"
+    item_url = f"/api/entities/nomenclature_model/{ingredient.id}"
+    logger = log_service(str(tmp_path / "cleanup.log"))
+    try:
+        with app.test_client() as client:
+            expected = client.get(recipe_url).json()
+            changed = []
+            for recipe in expected:
+                rows = recipe["rows"]
+                recipe["rows"] = [row for row in rows if row["nomenclature"]["id"] != ingredient.id]
+                if len(recipe["rows"]) != len(rows):
+                    changed.append(f"recipe_model/{recipe['id']}")
 
-        # Проверка
-        assert response.status_code == 409
-        assert _snapshot() == before
+            # Действие
+            deleted = client.delete(item_url)
+            after = client.get(recipe_url)
+            repeated = client.delete(item_url)
+
+            # Проверки
+            assert deleted.status_code == 204
+            assert after.status_code == 200 and after.json() == expected
+            assert repeated.status_code == 404
+            crud_entries = logger.read(log_query_dto(subsystem="CRUD", level="INFO", order="asc"))
+            cleanup_entries = logger.read(log_query_dto(subsystem="RECIPE", level="INFO", order="asc"))
+            assert len(changed) == 2
+            assert sorted(entry.target for entry in cleanup_entries) == sorted(changed)
+            for entry in cleanup_entries:
+                assert entry.operation == "CLEANUP" and ingredient.id in entry.message
+                assert "удалено строк: 1" in entry.message
+            assert sorted(entry.target for entry in crud_entries[:-1]) == sorted(changed)
+            assert all(entry.operation == "UPDATE" for entry in crud_entries[:-1])
+            assert (crud_entries[-1].operation, crud_entries[-1].target) == ("DELETE", f"nomenclature_model/{ingredient.id}")
+    finally:
+        observer.delete(logger)
+        storage.load()
+
+
+@pytest.mark.parametrize("source", ["transaction", "output"])
+def test_conflict_api_nomenclature_leaves_all_rows_intact(source, tmp_path):
+    """Складская операция и выходной продукт блокируют удаление до изменения составов."""
+    # Подготовка
+    storage.load()
+    ingredient = storage.transactions[0].nomenclature if source == "transaction" else storage.recipes[0].target_nomenclature
+    service.create("recipe", {"name": "Карта с защищённым ингредиентом", "rows": [_row(ingredient, ingredient.range)]})
+    before = _snapshot()
+    logger = log_service(str(tmp_path / "conflict.log"))
+    try:
+        with app.test_client() as client:
+            # Действие
+            response = client.delete(f"/api/entities/nomenclature_model/{ingredient.id}")
+
+            # Проверки
+            assert response.status_code == 409
+            assert _snapshot() == before
+            assert logger.read(log_query_dto(subsystem="CRUD", level="INFO")) == []
+            assert logger.read(log_query_dto(subsystem="RECIPE", level="INFO")) == []
+    finally:
+        observer.delete(logger)
+        storage.load()
 
 
 def test_conflict_api_nested_recipes_and_release_after_update():

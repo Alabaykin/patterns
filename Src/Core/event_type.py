@@ -5,6 +5,16 @@
 class event_type:
 
     @staticmethod
+    def deleting_nomenclature() -> str:
+        """Подготовить связанные рецепты к удалению ингредиента."""
+        return "deleting_nomenclature"
+
+    @staticmethod
+    def recipe_cleanup() -> str:
+        """Выполнена очистка состава рецепта при удалении номенклатуры."""
+        return "recipe_cleanup"
+
+    @staticmethod
     def crud_operation() -> str:
         """Выполнена CRUD операция над доменной сущностью."""
         return "crud_operation"
