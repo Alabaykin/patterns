@@ -59,7 +59,7 @@ class reference_index:
         return targets
 
     def referrers(self, identifier: str) -> list[str]:
-        """Найти прямых и транзитивных пользователей по обратному индексу без рефлексии."""
+        """Найти прямых и транзитивных пользователей по обратному индексу."""
         result = set()
         pending = list(self.__reverse.get(identifier, ()))
         while pending:
@@ -69,6 +69,10 @@ class reference_index:
                 pending.extend(self.__reverse.get(owner, ()))
         result.discard(identifier)
         return sorted(result)
+
+    def direct_referrers(self, identifier: str) -> set[str]:
+        """Получить коды владельцев непосредственных ссылок на сущность."""
+        return set(self.__reverse.get(identifier, ()))
 
     def _remove_outgoing(self, identifier: str) -> None:
         """Удалить только исходящие рёбра, сохранив входящие ссылки при обновлении."""

@@ -21,11 +21,17 @@ class log_event_dto:
 
     _subsystems = {
         event_type.crud_operation(): "CRUD",
+        event_type.recipe_cleanup(): "RECIPE",
         event_type.storage_operation(): "WAREHOUSE",
         event_type.web_request(): "WEB",
         event_type.change_settings(): "SETTINGS",
         event_type.load_settings(): "SETTINGS",
     }
+
+    @classmethod
+    def supports_event(cls, event: str) -> bool:
+        """Проверить, относится ли тип события к журналу операций."""
+        return event in cls._subsystems
 
     def __init__(self, operation: str, target: str, message: str, status: str = "success",
                  timestamp: datetime | str | None = None, event: str | None = None):

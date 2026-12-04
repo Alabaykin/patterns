@@ -30,6 +30,8 @@ class log_service(abstract_abservable):
     def handler(self, event_types: str, params: object = None) -> None:
         """Сериализовать DTO общим механизмом и дописать запись в UTF-8."""
         validator.validate(event_types, str)
+        if not log_event_dto.supports_event(event_types):
+            return
         validator.validate(params, log_event_dto)
         record = convert_factory().serialize(params.for_event(event_types))
         try:

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from copy import copy
 from typing import Self
 from Src.Core.abstract_entity import abstract_entity
 from Src.Core.validator import validator
@@ -119,6 +120,13 @@ class recipe_model(abstract_entity):
         """
         validator.validate(row, recipe_row_model)
         self._rows.append(row)
+
+    def without_ingredient(self, ingredient: nomenclature_model) -> Self:
+        """Подготовить копию карты без строк указанной номенклатуры."""
+        validator.validate(ingredient, nomenclature_model)
+        result = copy(self)
+        result._rows = [row for row in self._rows if row.nomenclature.id != ingredient.id]
+        return result
 
     def remove_row(self, row_or_name: recipe_row_model | str) -> bool:
         """

@@ -267,7 +267,8 @@ class storage_manager(abstract_manager):
             if records.get(target.name.lower()) is not target or type(target) is not type(candidate):
                 raise arguments_exception("Обновляемый объект не соответствует записи кэша", "target")
             old_id, old_name = target.id, target.name.lower()
-            del records[old_name]
+            if old_name != candidate.name.lower():
+                del records[old_name]
             del self.__by_id[old_id]
             del self.__by_code[old_id.lower()]
             target.replace_state(candidate)
